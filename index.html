@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CYBER_TERMINAL_V8_MULTIVERSE</title>
+    <style>
+        /* ================= 核心主題變數 ================= */
+        :root {
+            --primary: #00f3ff;
+            --secondary: #ff0055;
+            --bg-color: #02040a;
+            --panel-bg: rgba(5, 9, 22, 0.85);
+            --font-main: 'Consolas', 'Courier New', monospace;
+            --card-radius: 0px;
+            --card-border: 1px solid rgba(0, 243, 255, 0.3);
+            --text-glow: 0 0 10px rgba(0, 243, 255, 0.3);
+        }
+
+        [data-theme="matrix"] {
+            --primary: #00ff41;
+            --secondary: #008f11;
+            --bg-color: #000000;
+            --panel-bg: rgba(0, 15, 0, 0.85);
+            --font-main: 'Courier New', Courier, monospace;
+            --card-radius: 0px;
+            --card-border: 2px solid #00ff41;
+            --text-glow: 0 0 15px #00ff41;
+        }
+
+        [data-theme="vapor"] {
+            --primary: #ff00c8;
+            --secondary: #00ffff;
+            --bg-color: #1a002a;
+            --panel-bg: rgba(30, 5, 50, 0.6);
+            --font-main: 'Trebuchet MS', 'Lucida Sans Unicode', sans-serif;
+            --card-radius: 25px; /* 蒸氣波圓角 */
+            --card-border: 2px solid rgba(255, 0, 200, 0.5);
+            --text-glow: 0 0 15px rgba(255, 0, 200, 0.6);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+
+        body {
+            background-color: var(--bg-color); color: #ffffff; font-family: var(--font-main);
+            min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center;
+            overflow: hidden; position: relative; padding: 20px; transition: background-color 0.8s, font-family 0.8s;
+        }
+
+        /* ================= 深度風格背景層 ================= */
+        /* 1. 賽博龐克網格 */
+        .bg-cyber {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background-image: linear-gradient(rgba(0, 243, 255, 0.05) 1px, transparent 1px),
+                              linear-gradient(90deg, rgba(0, 243, 255, 0.05) 1px, transparent 1px);
+            background-size: 40px 40px; z-index: 1; transition: opacity 0.8s;
+        }
+        [data-theme="matrix"] .bg-cyber, [data-theme="vapor"] .bg-cyber { opacity: 0; pointer-events: none; }
+
+        /* 2. 駭客任務代碼雨畫布 */
+        #matrix-canvas {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            z-index: 1; opacity: 0; transition: opacity 0.8s; pointer-events: none;
+        }
+        [data-theme="matrix"] #matrix-canvas { opacity: 0.6; }
+
+        /* 3. 蒸氣波邁阿密日落 */
+        .bg-vapor {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 1;
+            opacity: 0; transition: opacity 0.8s; pointer-events: none; overflow: hidden;
+            background: linear-gradient(to bottom, #0f0c29, #302b63, #24243e);
+        }
+        .vapor-sun {
+            position: absolute; top: 15%; left: 50%; transform: translateX(-50%);
+            width: 350px; height: 350px; border-radius: 50%;
+            background: linear-gradient(to bottom, #ffeb3b 0%, #ff00c8 100%);
+            box-shadow: 0 0 80px #ff00c8;
+        }
+        .vapor-grid {
+            position: absolute; bottom: -20%; left: -50%; width: 200%; height: 60%;
+            background-image: linear-gradient(rgba(0, 255, 255, 0.5) 2px, transparent 2px),
+                              linear-gradient(90deg, rgba(0, 255, 255, 0.5) 2px, transparent 2px);
+            background-size: 50px 50px; transform: perspective(300px) rotateX(60deg);
+        }
+        [data-theme="vapor"] .bg-vapor { opacity: 1; }
+
+        /* 掃描線特效 (通用) */
+        .scanline {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(to bottom, transparent 50%, rgba(0, 0, 0, 0.3) 51%);
+            background-size: 100% 4px; z-index: 10; pointer-events: none; animation: scan 8s linear infinite; opacity: 0.6;
+        }
+
+        /* ================= 佈局與 UI ================= */
+        .theme-switcher {
+            position: relative; z-index: 20; display: flex; gap: 15px; margin-bottom: 30px;
+            background: rgba(0,0,0,0.5); padding: 10px 20px; border: 1px solid var(--primary);
+            border-radius: var(--card-radius); backdrop-filter: blur(5px); transition: border-radius 0.8s, border-color 0.8s;
+        }
+        .theme-btn {
+            background: transparent; border: 1px solid var(--primary); color: var(--primary);
+            padding: 8px 15px; cursor: pointer; font-family: var(--font-main); font-weight: bold; letter-spacing: 2px;
+            border-radius: calc(var(--card-radius) / 3); transition: 0.3s;
+        }
+        .theme-btn:hover { background: var(--primary); color: var(--bg-color); box-shadow: 0 0 15px var(--primary); }
+
+        .dashboard {
+            display: flex; flex-wrap: wrap; width: 100%; max-width: 1200px; gap: 30px; z-index: 5;
+            animation: slideUp 1s cubic-bezier(0.1, 0.8, 0.2, 1) forwards; opacity: 0; transform: translateY(50px);
+        }
+
+        .panel-left { flex: 1.5; min-width: 320px; display: flex; }
+        .panel-right { flex: 1; min-width: 320px; display: flex; flex-direction: column; gap: 30px; }
+
+        /* 卡片共用樣式 (根據主題改變圓角與邊框) */
+        .glass-card {
+            background: var(--panel-bg); border: var(--card-border); border-radius: var(--card-radius);
+            padding: 35px; display: flex; flex-direction: column; position: relative; width: 100%;
+            backdrop-filter: blur(10px); transition: border-radius 0.8s, background 0.8s, border 0.8s;
+        }
+        .glass-card:hover { border-color: var(--primary); box-shadow: 0 0 20px rgba(0,0,0,0.5), inset 0 0 15px rgba(255,255,255,0.05); }
+
+        /* 左側：AI 終端 (名言置中) */
+        .quote-box { cursor: pointer; justify-content: space-between; }
+        .hud-header { font-size: 14px; color: var(--primary); display: flex; justify-content: space-between; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 10px; transition: color 0.8s; }
+        
+        /* 這裡實現了完美置中！ */
+        .quote-content { 
+            margin: 40px 0; min-height: 180px; 
+            display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+        }
+        
+        .q-text { font-size: 30px; line-height: 1.6; font-weight: bold; text-shadow: var(--text-glow); transition: text-shadow 0.8s; }
+        .q-cursor { display: inline-block; width: 12px; height: 28px; background: var(--primary); margin-left: 5px; animation: blink 0.8s infinite; vertical-align: bottom; }
+        .q-author { color: var(--secondary); font-size: 16px; margin-top: 25px; letter-spacing: 2px; transition: color 0.8s; }
+
+        /* 右側：時鐘與日曆 */
+        .clock-box { align-items: center; justify-content: center; min-height: 160px; }
+        .clock-box:hover { box-shadow: 0 0 30px rgba(0,0,0,0.5), inset 0 0 20px var(--secondary); }
+        #time-display { font-size: 60px; font-weight: bold; color: #fff; text-shadow: 0 0 20px var(--secondary), 0 0 40px var(--secondary); letter-spacing: 4px; transition: text-shadow 0.8s; }
+        #ms-display { font-size: 20px; color: var(--secondary); margin-left: 10px; transition: color 0.8s; }
+
+        .cal-box { flex: 1; }
+        .cal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; font-size: 20px; font-weight: bold; color: var(--primary); text-shadow: var(--text-glow); transition: color 0.8s; }
+        .cal-nav { background: transparent; border: 1px solid var(--primary); color: var(--primary); padding: 5px 15px; cursor: pointer; transition: 0.3s; border-radius: calc(var(--card-radius) / 4); }
+        .cal-nav:hover { background: var(--primary); color: var(--bg-color); }
+        
+        .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; text-align: center; }
+        .cal-day-name { color: var(--secondary); font-size: 12px; font-weight: bold; margin-bottom: 10px; transition: color 0.8s; }
+        .cal-day { padding: 12px 0; font-size: 14px; background: rgba(255,255,255,0.03); border: 1px solid transparent; cursor: pointer; border-radius: calc(var(--card-radius) / 4); transition: border-radius 0.8s, background 0.3s, border-color 0.3s; }
+        .cal-day:hover:not(.empty) { background: rgba(255,255,255,0.1); border-color: var(--primary); }
+        .cal-day.today { background: var(--secondary); color: #fff; box-shadow: 0 0 15px var(--secondary); font-weight: bold; }
+        .cal-day.empty { background: transparent; cursor: default; }
+
+        /* 動畫 */
+        @keyframes blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+        @keyframes scan { 0% { background-position: 0 0; } 100% { background-position: 0 100vh; } }
+        @keyframes slideUp { to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body>
+
+    <div class="bg-cyber"></div>
+    
+    <div class="bg-vapor">
+        <div class="vapor-sun"></div>
+        <div class="vapor-grid"></div>
+    </div>
+    
+    <canvas id="matrix-canvas"></canvas>
+    
+    <div class="scanline"></div>
+
+    <div class="theme-switcher">
+        <button class="theme-btn" onclick="setTheme('default')">CYBER_PUNK</button>
+        <button class="theme-btn" onclick="setTheme('matrix')">MATRIX</button>
+        <button class="theme-btn" onclick="setTheme('vapor')">VAPORWAVE</button>
+    </div>
+
+    <div class="dashboard">
+        
+        <div class="panel-left">
+            <div class="glass-card quote-box" onclick="startType()">
+                <div class="hud-header">
+                    <span>NEURAL_LINK // ACTIVE</span>
+                    <span>[CLICK_TO_REFRESH]</span>
+                </div>
+                <div class="quote-content">
+                    <div>
+                        <span class="q-text" id="q-text">未來已經來到，只是散佈得不夠均勻。</span><span class="q-cursor"></span>
+                    </div>
+                    <div class="q-author" id="q-author">// DATA_SRC: WILLIAM GIBSON</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="panel-right">
+            <div class="glass-card clock-box">
+                <div>
+                    <span id="time-display">00:00:00</span>
+                    <span id="ms-display">000</span>
+                </div>
+            </div>
+
+            <div class="glass-card cal-box">
+                <div class="cal-header">
+                    <button class="cal-nav" onclick="changeM(-1)">&lt;</button>
+                    <span id="cal-title">MONTH 2024</span>
+                    <button class="cal-nav" onclick="changeM(1)">&gt;</button>
+                </div>
+                <div class="cal-grid" id="cal-grid"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. 風格切換系統 ---
+        function setTheme(themeName) {
+            if(themeName === 'default') {
+                document.body.removeAttribute('data-theme');
+            } else {
+                document.body.setAttribute('data-theme', themeName);
+            }
+        }
+
+        // --- 2. 駭客任務背景代碼雨 (Canvas) ---
+        const canvas = document.getElementById('matrix-canvas');
+        const ctx = canvas.getContext('2d');
+        let width, height, columns, drops;
+
+        function initMatrix() {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+            columns = Math.floor(width / 20);
+            drops = [];
+            for(let x = 0; x < columns; x++) drops[x] = 1;
+        }
+        initMatrix();
+        window.addEventListener('resize', initMatrix);
+
+        const matrixChars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@#$%^&*'.split('');
+        function drawMatrix() {
+            if(document.body.getAttribute('data-theme') !== 'matrix') return;
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.05)';
+            ctx.fillRect(0, 0, width, height);
+            ctx.fillStyle = '#00ff41';
+            ctx.font = '20px monospace';
+            for(let i = 0; i < drops.length; i++) {
+                const text = matrixChars[Math.floor(Math.random() * matrixChars.length)];
+                ctx.fillText(text, i * 20, drops[i] * 20);
+                if(drops[i] * 20 > height && Math.random() > 0.975) drops[i] = 0;
+                drops[i]++;
+            }
+        }
+        setInterval(drawMatrix, 50);
+
+        // --- 3. 時鐘 ---
+        function updateClock() {
+            const now = new Date();
+            const h = String(now.getHours()).padStart(2, '0');
+            const m = String(now.getMinutes()).padStart(2, '0');
+            const s = String(now.getSeconds()).padStart(2, '0');
+            const ms = String(now.getMilliseconds()).padStart(3, '0');
+            document.getElementById('time-display').innerText = `${h}:${m}:${s}`;
+            document.getElementById('ms-display').innerText = ms;
+            requestAnimationFrame(updateClock);
+        }
+        requestAnimationFrame(updateClock);
+
+        // --- 4. 打字機 ---
+        const quotes = [
+            { t: "未來已經來到，只是散佈得不夠均勻。", a: "WILLIAM GIBSON" },
+            { t: "我見過你們人類絕對無法置信的事物。", a: "BLADE RUNNER" },
+            { t: "母體無所不在，它就在我們周圍。", a: "THE MATRIX" },
+            { t: "任何足夠先進的技術，初看都與魔法無異。", a: "ARTHUR C. CLARKE" },
+            { t: "不要恐慌 (DON'T PANIC)。", a: "HITCHHIKER'S GUIDE" }
+        ];
+
+        let isTyping = false;
+        function startType() {
+            if(isTyping) return;
+            isTyping = true;
+            const target = document.getElementById('q-text');
+            const author = document.getElementById('q-author');
+            author.style.opacity = 0;
+            target.innerText = '';
+            
+            const randomQuote = quotes[Math.floor(Math.random() * quotes.length)];
+            let i = 0;
+            function typeChar() {
+                if(i < randomQuote.t.length) {
+                    target.innerText += randomQuote.t.charAt(i);
+                    i++;
+                    setTimeout(typeChar, 40);
+                } else {
+                    author.innerText = `// DATA_SRC: ${randomQuote.a}`;
+                    author.style.opacity = 1;
+                    isTyping = false;
+                }
+            }
+            typeChar();
+        }
+
+        // --- 5. 日曆 ---
+        let d = new Date();
+        function renderCal() {
+            const y = d.getFullYear();
+            const m = d.getMonth();
+            const mNames = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+            document.getElementById('cal-title').innerText = `${mNames[m]} // ${y}`;
+            
+            const grid = document.getElementById('cal-grid');
+            grid.innerHTML = '';
+            ["SU", "MO", "TU", "WE", "TH", "FR", "SA"].forEach(day => {
+                const el = document.createElement('div'); el.className = 'cal-day-name'; el.innerText = day; grid.appendChild(el);
+            });
+
+            const firstDay = new Date(y, m, 1).getDay();
+            const daysInMonth = new Date(y, m + 1, 0).getDate();
+            const today = new Date();
+
+            for(let i=0; i<firstDay; i++) {
+                const el = document.createElement('div'); el.className = 'cal-day empty'; grid.appendChild(el);
+            }
+            for(let i=1; i<=daysInMonth; i++) {
+                const el = document.createElement('div'); el.className = 'cal-day';
+                if(i === today.getDate() && m === today.getMonth() && y === today.getFullYear()) el.classList.add('today');
+                el.innerText = String(i).padStart(2, '0');
+                grid.appendChild(el);
+            }
+        }
+        function changeM(dir) { d.setMonth(d.getMonth() + dir); renderCal(); }
+        renderCal();
+    </script>
+</body>
+</html>
